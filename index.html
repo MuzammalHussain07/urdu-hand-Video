@@ -1,0 +1,60 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Urdu Hand Demo - Upload Audio</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width:800px; margin:40px auto; }
+    .box { padding:20px; border:1px solid #ddd; border-radius:6px; }
+    label { display:block; margin-top:10px; }
+    textarea { width:100%; height:100px; }
+    button { margin-top:10px; padding:8px 14px; }
+  </style>
+</head>
+<body>
+  <h1>Urdu Hand Demo</h1>
+  <div class="box">
+    <p>This simple demo creates a plain video and attaches your uploaded audio. Use a short Urdu MP3/WAV for testing.</p>
+    <label>Choose audio (mp3/wav): <input id="audio" type="file" accept="audio/*" /></label>
+    <label>Optional: paste transcript (Urdu text) to show in the future (not used in this simple demo): <textarea id="transcript" placeholder="Optional transcript"></textarea></label>
+    <button id="uploadBtn">Upload & Generate</button>
+    <div id="status" style="margin-top:10px;"></div>
+    <div id="result" style="margin-top:10px;"></div>
+  </div>
+
+<script>
+document.getElementById('uploadBtn').addEventListener('click', async ()=>{
+  const f = document.getElementById('audio').files[0];
+  if(!f) return alert('Choose an audio file first');
+  const transcript = document.getElementById('transcript').value || '';
+  const fd = new FormData();
+  fd.append('audio', f);
+  fd.append('transcript', transcript);
+  document.getElementById('status').innerText = 'Uploading...';
+  const res = await fetch('/api/upload', { method: 'POST', body: fd });
+  const j = await res.json();
+  if(!j.jobId){ document.getElementById('status').innerText = 'Upload failed: ' + (j.error || 'unknown'); return; }
+  document.getElementById('status').innerText = 'Job submitted: ' + j.jobId;
+  pollStatus(j.jobId);
+});
+
+function pollStatus(jobId){
+  const statusEl = document.getElementById('status');
+  const resultEl = document.getElementById('result');
+  const iv = setInterval(async ()=>{
+    const r = await fetch('/api/status/' + jobId);
+    if(r.status === 404){ statusEl.innerText = 'Job not found'; clearInterval(iv); return; }
+    const j = await r.json();
+    statusEl.innerText = j.status + ' (' + (j.progress || 0) + '%)';
+    if(j.status === 'done'){
+      clearInterval(iv);
+      resultEl.innerHTML = '<p>Done — <a href="'+ j.output +'" target="_blank">Open video</a> | <a href="'+ j.output +'" download>Download MP4</a></p>'
+    } else if (j.status === 'error'){
+      clearInterval(iv);
+      resultEl.innerText = 'Error: ' + (j.error || 'unknown');
+    }
+  }, 2000);
+}
+</script>
+</body>
+</html>
